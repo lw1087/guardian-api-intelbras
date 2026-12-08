@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1] - 2026-12-08
+
+### Fixed
+- Sessions are now stored in the add-on's persistent `/data` folder (`DATA_PATH`)
+  instead of `/app/data` inside the image, which was wiped on every add-on
+  restart/update and forced a re-authentication in Home Assistant.
+
 ## [1.0.0] - 2024-01-25
 
 ### Added

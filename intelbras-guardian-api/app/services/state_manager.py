@@ -5,14 +5,23 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 from pathlib import Path
 import asyncio
+import os
 import time
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# File path for persisting sessions
-SESSIONS_FILE = Path(__file__).parent.parent.parent / "data" / "sessions.json"
+# File path for persisting sessions.
+# The HA add-on only persists /data (DATA_PATH); /app/data lives in the image
+# layer and is wiped on every add-on restart/update, which forced a
+# re-authentication each time. Docker Compose mounts /app/data and sets no
+# DATA_PATH, so it keeps the old location.
+_LEGACY_SESSIONS_FILE = Path(__file__).parent.parent.parent / "data" / "sessions.json"
+_DATA_PATH = os.environ.get("DATA_PATH")
+SESSIONS_FILE = (
+    Path(_DATA_PATH) / "sessions.json" if _DATA_PATH else _LEGACY_SESSIONS_FILE
+)
 
 
 class InMemoryStateManager:
@@ -61,8 +70,13 @@ class InMemoryStateManager:
     def _load_sessions(self) -> None:
         """Load sessions from file on startup."""
         try:
-            if SESSIONS_FILE.exists():
-                with open(SESSIONS_FILE, "r") as f:
+            source = SESSIONS_FILE
+            if not source.exists() and _LEGACY_SESSIONS_FILE.exists():
+                # One-time migration from the old in-image location.
+                source = _LEGACY_SESSIONS_FILE
+                logger.info(f"Migrating sessions from {source} to {SESSIONS_FILE}")
+            if source.exists():
+                with open(source, "r") as f:
                     data = json.load(f)
                     self._tokens = data.get("tokens", {})
                     self._device_passwords = self._migrate_device_passwords(
@@ -76,6 +90,8 @@ class InMemoryStateManager:
                     # Load last known status (persistent cache for connection failures)
                     self._last_known_status = data.get("last_known_status", {})
                     logger.info(f"Loaded {len(self._tokens)} sessions, {len(self._device_passwords)} device passwords, {len(self._zone_friendly_names)} zone configs, {len(self._last_known_status)} last known statuses from file")
+                if source != SESSIONS_FILE:
+                    self._save_sessions()
         except Exception as e:
             logger.warning(f"Could not load sessions from file: {e}")
             self._tokens = {}
