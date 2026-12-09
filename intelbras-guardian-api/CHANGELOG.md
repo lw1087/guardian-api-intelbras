@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3] - 2026-12-08
+
+### Fixed
+- On every start the add-on re-downloaded the Home Assistant integration from
+  the upstream `bobaoapae` repository, overwriting the version installed from
+  this fork (e.g. via HACS). It now downloads from this fork.
+
 ## [1.0.2] - 2026-12-08
 
 ### Fixed
