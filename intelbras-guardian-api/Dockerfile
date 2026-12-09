@@ -1,6 +1,9 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
 
+ARG BUILD_VERSION
+ENV APP_VERSION=${BUILD_VERSION}
+
 # Install additional dependencies
 RUN apk add --no-cache \
     curl \

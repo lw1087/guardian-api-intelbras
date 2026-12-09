@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.2] - 2026-12-08
+
+### Fixed
+- The API (`/api/v1/health`, `/docs`) reported a hardcoded `1.0.0`; it now
+  reports the installed add-on version.
+
 ## [1.0.1] - 2026-12-08
 
 ### Fixed

@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 import logging
 
+from app import __version__
 from app.core.config import settings
 from app.core.exceptions import GuardianBaseException
 from app.api.v1 import api_router
@@ -66,7 +67,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Intelbras Guardian API Middleware",
     description="OAuth 2.0 middleware for Intelbras Guardian alarm systems",
-    version="1.0.0",
+    version=__version__,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan
@@ -125,7 +126,7 @@ async def health_check():
     return {
         "status": "healthy",
         "service": "intelbras-guardian-middleware",
-        "version": "1.0.0",
+        "version": __version__,
         "config": {
             "api_url": settings.INTELBRAS_API_URL,
             "state_backend": settings.STATE_BACKEND,
