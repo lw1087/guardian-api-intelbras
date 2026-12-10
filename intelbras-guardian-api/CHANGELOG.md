@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.5] - 2026-12-10
+
+### Fixed
+- Electric fence (ELC 6012 NET): the "Choque" switch sent the arm/disarm
+  command to all partitions (0xFF), so it also armed/disarmed the alarm. It
+  now targets only the shock partition (1). If the panel refuses that
+  (NACK), it falls back to the previous all-partitions command and logs a
+  warning.
+
 ## [1.0.4] - 2026-12-10
 
 ### Fixed

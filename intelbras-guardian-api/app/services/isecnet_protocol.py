@@ -2217,83 +2217,59 @@ class ISECNetProtocol:
                 logger.error(f"Error bypassing zones: {e}")
                 return False, str(e)
 
-    async def shock_on(self, zones: Optional[List[int]] = None) -> Tuple[bool, str]:
-        """Turn on eletrificador shock (fence) = ARM all partitions.
+    async def _shock_command(self, operation: "AlarmOperation", label: str) -> Tuple[bool, str]:
+        """Arm/disarm only the eletrificador SHOCK (fence) partition.
 
-        Based on APK CentralMenuActivity.getArmDisarmElc6012Net():
-        - ELC6012NET always uses partition=255 (0xFF = ALL partitions)
-        - ARM: getArmaDesarmaCentralAlarmeAmt8000((char) 1, 255)
-        - Packet: [0,0, srcId0,srcId1, 0,4, 0x40,0x1E, 0xFF, 1, checksum]
+        The ELC 6012 NET exposes two partitions (APK ParticoesAdapter): 1 = shock
+        (CercaAtiva) and 2 = alarm (AlarmeAtivo). Sending partition 0xFF (all),
+        as the app's main button does, also arms/disarms the alarm, so the HA
+        "Choque" switch used to toggle both functions.
 
-        Returns:
-            Tuple of (success, message)
+        Partition 1 is tried first. Some accounts answered it with NACK
+        error_code=33 (no permission); in that case fall back to 0xFF so the
+        shock can still be controlled, at the cost of also toggling the alarm.
         """
         async with self._lock:
             if not self.is_authenticated:
                 return False, "Not authenticated"
 
             try:
-                # APK getArmDisarmElc6012Net: partition=255 (ALL), operation=1 (ARM)
-                # _build_arm_cmd with partition_index=None → 0xFF
-                logger.info("Turning shock ON: SYSTEM_ARM_DISARM partition=0xFF (all)")
-
-                cmd = self._build_arm_cmd(AlarmOperation.SYSTEM_ARM, partition_index=None)
-                logger.info(f"Shock ON command ({len(cmd)} bytes): {cmd.hex()}, source_id={self.source_id}")
+                # partition_index=0 -> payload byte 1 (_build_arm_cmd adds +1)
+                logger.info(f"Turning shock {label}: SYSTEM_ARM_DISARM partition=1 (shock only)")
+                cmd = self._build_arm_cmd(operation, partition_index=0)
                 response = await self._send_and_receive(cmd)
-
                 if not response:
                     return False, "No response"
+                logger.info(f"Shock {label} response ({len(response)} bytes): {response.hex()}")
+                success, error_code = self._parse_command_response(response)
+                if success:
+                    return True, f"Shock turned {label}"
 
-                logger.info(f"Shock ON response ({len(response)} bytes): {response.hex()}")
-
+                logger.warning(
+                    f"Shock {label} on partition 1 refused (error_code={error_code}); "
+                    "falling back to partition 0xFF (also toggles the alarm)"
+                )
+                cmd = self._build_arm_cmd(operation, partition_index=None)
+                response = await self._send_and_receive(cmd)
+                if not response:
+                    return False, "No response"
+                logger.info(f"Shock {label} (0xFF) response ({len(response)} bytes): {response.hex()}")
                 success, error_code = self._parse_command_response(response)
                 if not success:
-                    return False, f"Shock ON failed: error_code={error_code}"
-
-                return True, "Shock turned ON"
+                    return False, f"Shock {label} failed: error_code={error_code}"
+                return True, f"Shock turned {label} (all partitions)"
 
             except Exception as e:
-                logger.error(f"Error turning shock on: {e}")
+                logger.error(f"Error turning shock {label.lower()}: {e}")
                 return False, str(e)
+
+    async def shock_on(self, zones: Optional[List[int]] = None) -> Tuple[bool, str]:
+        """Turn on eletrificador shock (fence) only. See _shock_command."""
+        return await self._shock_command(AlarmOperation.SYSTEM_ARM, "ON")
 
     async def shock_off(self, zones: Optional[List[int]] = None) -> Tuple[bool, str]:
-        """Turn off eletrificador shock (fence) = DISARM all partitions.
-
-        Based on APK CentralMenuActivity.getArmDisarmElc6012Net():
-        - ELC6012NET always uses partition=255 (0xFF = ALL partitions)
-        - DISARM: getArmaDesarmaCentralAlarmeAmt8000((char) 0, 255)
-        - Packet: [0,0, srcId0,srcId1, 0,4, 0x40,0x1E, 0xFF, 0, checksum]
-
-        Returns:
-            Tuple of (success, message)
-        """
-        async with self._lock:
-            if not self.is_authenticated:
-                return False, "Not authenticated"
-
-            try:
-                # APK getArmDisarmElc6012Net: partition=255 (ALL), operation=0 (DISARM)
-                # _build_arm_cmd with partition_index=None → 0xFF
-                logger.info("Turning shock OFF: SYSTEM_ARM_DISARM partition=0xFF (all)")
-
-                cmd = self._build_arm_cmd(AlarmOperation.SYSTEM_DISARM, partition_index=None)
-                logger.info(f"Shock OFF command ({len(cmd)} bytes): {cmd.hex()}, source_id={self.source_id}")
-                response = await self._send_and_receive(cmd)
-
-                if not response:
-                    return False, "No response"
-
-                logger.info(f"Shock OFF response ({len(response)} bytes): {response.hex()}")
-
-                success, error_code = self._parse_command_response(response)
-                if not success:
-                    return False, f"Shock OFF failed: error_code={error_code}"
-
-                return True, "Shock turned OFF"
-
-            except Exception as e:
-                logger.error(f"Error turning shock off: {e}")
-                return False, str(e)
+        """Turn off eletrificador shock (fence) only. See _shock_command."""
+        return await self._shock_command(AlarmOperation.SYSTEM_DISARM, "OFF")
 
     async def eletrificador_alarm_on(self) -> Tuple[bool, str]:
         """Turn on eletrificador ALARM (arm the alarm function).
