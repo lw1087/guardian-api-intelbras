@@ -6,7 +6,7 @@ import time
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, Event
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 from .api_client import GuardianApiClient
 from .const import CONF_FASTAPI_HOST, CONF_FASTAPI_PORT, CONF_SESSION_ID, DOMAIN, PLATFORMS
@@ -214,7 +214,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     stored_session_id = entry.data.get(CONF_SESSION_ID)
     if stored_session_id:
         client.set_session_id(stored_session_id)
-        if await client.check_session():
+        session_ok = await client.check_session()
+        if session_ok is None:
+            # Middleware not reachable yet (e.g. the add-on is still starting
+            # after a reboot). Keep the session and let HA retry the setup.
+            raise ConfigEntryNotReady(
+                "Guardian middleware not reachable yet; will retry"
+            )
+        if session_ok:
             _LOGGER.info("Restored existing session")
         else:
             _LOGGER.warning("Stored session expired or invalid")

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.4] - 2026-12-10
+
+### Fixed
+- Integration: when Home Assistant started before the add-on answered, the
+  session check failed with a connection error, the stored session was
+  discarded and a re-authentication was requested although the middleware
+  still held a valid session. The setup now retries until the middleware is
+  reachable and only asks to re-authenticate when it rejects the session.
+
 ## [1.0.3] - 2026-12-08
 
 ### Fixed

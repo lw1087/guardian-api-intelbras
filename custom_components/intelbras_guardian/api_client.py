@@ -471,8 +471,15 @@ class GuardianApiClient:
         except Exception:
             return False
 
-    async def check_session(self) -> bool:
-        """Check if current session is still valid."""
+    async def check_session(self) -> Optional[bool]:
+        """Check if current session is still valid.
+
+        Returns True/False when the middleware answered, and None when it could
+        not be reached (not started yet, DNS not ready, timeout). Callers must
+        not treat None as an invalid session: on a Home Assistant boot the
+        add-on often answers a few seconds after the integration loads, and
+        dropping the session then forced a needless re-authentication.
+        """
         if not self._session_id:
             return False
         try:
@@ -481,9 +488,13 @@ class GuardianApiClient:
                     f"{self._base_url}/api/v1/auth/session",
                     headers={"X-Session-ID": self._session_id}
                 )
-                return response.status == 200
+                if response.status == 200:
+                    return True
+                if response.status in (401, 403, 404):
+                    return False
+                return None
         except Exception:
-            return False
+            return None
 
     def set_session_id(self, session_id: str) -> None:
         """Set the session ID (for restoring from config)."""
