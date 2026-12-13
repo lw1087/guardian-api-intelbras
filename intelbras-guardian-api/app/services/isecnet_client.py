@@ -70,10 +70,16 @@ class ISECNetClient:
         self._device_model_code: Dict[int, int] = {}
         # Last good status of shared-connection devices: device_id -> (time, status)
         self._status_cache: Dict[int, Tuple[datetime, AlarmStatus]] = {}
+        # Devices whose status reported is_eletrificador (the V2 status path
+        # does not always set the protocol's model code)
+        self._shared_devices: set = set()
 
     def _is_shared(self, device_id: int) -> bool:
         """True for models that must not hold the connection (eletrificadores)."""
-        return self._device_model_code.get(device_id) in self.SHARED_MODEL_CODES
+        return (
+            device_id in self._shared_devices
+            or self._device_model_code.get(device_id) in self.SHARED_MODEL_CODES
+        )
 
     async def _release_if_shared(self, device_id: int) -> None:
         """Drop the connection of a shared device so the Intelbras app can connect."""
@@ -405,6 +411,8 @@ class ISECNetClient:
                         if success2:
                             return True, status2, "OK"
 
+                    if getattr(status, "is_eletrificador", False):
+                        self._shared_devices.add(device_id)
                     if self._is_shared(device_id):
                         await self._release_if_shared(device_id)
                         self._status_cache[device_id] = (datetime.now(), status)

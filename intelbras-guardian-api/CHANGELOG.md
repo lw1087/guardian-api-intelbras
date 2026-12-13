@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.7] - 2026-12-13
+
+### Fixed
+- 1.0.6 did not take effect on panels polled through the ISECNet V2 status
+  path, which reports the eletrificador flag but not the model code: detect
+  shared-connection devices from the status' eletrificador flag too.
+
 ## [1.0.6] - 2026-12-13
 
 ### Fixed
