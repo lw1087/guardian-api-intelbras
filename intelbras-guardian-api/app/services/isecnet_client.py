@@ -47,14 +47,6 @@ class ISECNetClient:
     # Keep-alive interval
     KEEP_ALIVE_INTERVAL = 60  # seconds
 
-    # Eletrificadores (ELC 6012 NET/IND) accept a single app connection at a
-    # time: while this middleware kept its connection open (HA polls every
-    # second) the official Intelbras apps could not connect. For these models
-    # the connection is opened per poll and released right after, and status
-    # is refreshed at most every SHARED_POLL_INTERVAL (cached in between).
-    SHARED_MODEL_CODES = (53, 57)
-    SHARED_POLL_INTERVAL = timedelta(seconds=10)
-
     def __init__(self):
         """Initialize the ISECNet client."""
         self._connections: Dict[int, DeviceConnection] = {}
@@ -68,26 +60,6 @@ class ISECNetClient:
         # Cache model code per device (persists across reconnections)
         # Allows using model-specific status command (0x5D) from the first poll
         self._device_model_code: Dict[int, int] = {}
-        # Last good status of shared-connection devices: device_id -> (time, status)
-        self._status_cache: Dict[int, Tuple[datetime, AlarmStatus]] = {}
-        # Devices whose status reported is_eletrificador (the V2 status path
-        # does not always set the protocol's model code)
-        self._shared_devices: set = set()
-
-    def _is_shared(self, device_id: int) -> bool:
-        """True for models that must not hold the connection (eletrificadores)."""
-        return (
-            device_id in self._shared_devices
-            or self._device_model_code.get(device_id) in self.SHARED_MODEL_CODES
-        )
-
-    async def _release_if_shared(self, device_id: int) -> None:
-        """Drop the connection of a shared device so the Intelbras app can connect."""
-        if not self._is_shared(device_id):
-            return
-        self._status_cache.pop(device_id, None)  # next poll must read fresh state
-        async with self._lock:
-            await self._disconnect_device(device_id)
 
     def _get_device_lock(self, device_id: int) -> asyncio.Lock:
         """Get or create a lock for a specific device."""
@@ -377,10 +349,6 @@ class ISECNetClient:
         # Use per-device lock to prevent concurrent operations
         device_lock = self._get_device_lock(device_id)
         async with device_lock:
-            cached = self._status_cache.get(device_id)
-            if cached and self._is_shared(device_id) and datetime.now() - cached[0] < self.SHARED_POLL_INTERVAL:
-                return True, cached[1], "OK (cached)"
-
             success, conn = await self._ensure_connected(
                 device_id, mac, password,
                 use_ip_receiver, ip_receiver_addr, ip_receiver_port, ip_receiver_account
@@ -410,12 +378,6 @@ class ISECNetClient:
                         success2, status2 = await conn.protocol.get_status()
                         if success2:
                             return True, status2, "OK"
-
-                    if getattr(status, "is_eletrificador", False):
-                        self._shared_devices.add(device_id)
-                    if self._is_shared(device_id):
-                        await self._release_if_shared(device_id)
-                        self._status_cache[device_id] = (datetime.now(), status)
 
                     return True, status, "OK"
                 else:
@@ -475,7 +437,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.arm(mode, partition_index, partitions_enabled)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error arming device {device_id}: {e}")
@@ -525,7 +486,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.disarm(partition_index, partitions_enabled)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error disarming device {device_id}: {e}")
@@ -573,7 +533,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.bypass_zones(zone_indices, bypass)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error bypassing zones for device {device_id}: {e}")
@@ -622,7 +581,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.shock_on(zones)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error turning shock on for device {device_id}: {e}")
@@ -671,7 +629,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.shock_off(zones)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error turning shock off for device {device_id}: {e}")
@@ -718,7 +675,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.eletrificador_alarm_on()
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error turning eletrificador alarm on for device {device_id}: {e}")
@@ -765,7 +721,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.eletrificador_alarm_off()
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error turning eletrificador alarm off for device {device_id}: {e}")
@@ -809,7 +764,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.turn_off_siren()
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error turning off siren for device {device_id}: {e}")
@@ -847,7 +801,6 @@ class ISECNetClient:
 
             try:
                 success, message = await conn.protocol.trigger_panic(panic_type)
-                await self._release_if_shared(device_id)
                 return success, message
             except Exception as e:
                 logger.error(f"Error triggering panic for device {device_id}: {e}")

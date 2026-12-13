@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.8] - 2026-12-13
+
+### Changed
+- Reverted the 1.0.6/1.0.7 per-poll connection release for eletrificadores:
+  the add-on keeps its persistent connection again (1 s status, immediate
+  commands). To use the official Intelbras app, stop the add-on (e.g. with
+  its Supervisor switch in HA) and start it again afterwards.
+
 ## [1.0.7] - 2026-12-13
 
 ### Fixed
