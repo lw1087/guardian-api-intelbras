@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.6] - 2026-12-13
+
+### Fixed
+- Electric fence (ELC 6012 NET/IND): the panel accepts one app connection at a
+  time, and the add-on kept its connection open permanently (HA polls every
+  second), so the official Intelbras apps could not connect. For these models
+  the connection is now released after every poll and command, and status is
+  refreshed at most every 10 s (cached in between).
+
 ## [1.0.5] - 2026-12-10
 
 ### Fixed
