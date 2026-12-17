@@ -457,6 +457,24 @@ EVENT_POLL_INTERVAL=30
 - Verifique se o dispositivo está online no app Intelbras
 - Verifique a conexão ISECNet nos logs do FastAPI
 
+### Eletrificador: o switch de Choque mexe no Alarme (ou vice-versa)
+No eletrificador, o Alarme e o Choque ficam em partições diferentes da central. **Qual partição é qual depende de como a cerca foi instalada e configurada.** O middleware usa uma ordem fixa nos comandos:
+
+| Switch no HA | Partição para onde o middleware manda |
+|---|---|
+| Choque | 1 (byte 1) |
+| Alarme | 2 (`partition_index=1`, byte 2) |
+
+Se a sua cerca estiver configurada na ordem contrária, a **leitura** do estado continua certa, mas os **comandos** caem na partição errada:
+- ligar ou desligar o **Choque** arma ou desarma o **Alarme**;
+- o switch de **Alarme** atua no **Choque**. Pedir algo que não faz sentido para o choque naquele momento (por exemplo, desarmar com ele já desligado) volta um NACK `error_code=33` no log, e o HA mostra a falha ao desarmar.
+
+**Como saber qual é a sua ordem:** abra o histórico de eventos no app da Intelbras e veja em qual partição aparecem os eventos do Alarme (disparos de zona) e os do Choque. Se não ficar claro, use o switch de Choque uma vez e veja qual dos dois mudou na central.
+
+**Contorno enquanto o código não permite escolher a ordem:** nos botões e automações, chame o switch "do outro". Para armar e desarmar o alarme, use o switch de Choque. Para ligar e desligar o choque, use o switch de Alarme. Não use o liga/desliga das telas de detalhe dessas entidades. Desfaça o contorno se um dia o mapeamento das partições ficar configurável.
+
+Visto na v1.0.8 com um ELC 6012 NET em que a Partição 1 é o Alarme e a Partição 2 é o Choque.
+
 ### Entidades ficam "Indisponível" no Home Assistant
 - A conexão ISECNet com a central foi perdida
 - Verifique se o aplicativo AMT Mobile/AMT Remoto **não está aberto** (bloqueia a conexão ISECNet)
